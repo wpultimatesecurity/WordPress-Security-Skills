@@ -11,6 +11,12 @@
 
 ## Server config
 - [ ] `wp-config.php`, `.htaccess`, dotfiles, `debug.log` denied to the web.
+- [ ] Log, CSV/XLSX export, SQL dump, and backup archive types denied anywhere under the
+      web root; plugin log folders (e.g. `uploads/wc-logs`) denied.
+- [ ] Directory listings off (`Options -Indexes`; nginx `autoindex off`).
+- [ ] Rules placed in the config production actually loads: vhost `<Directory>` when
+      `AllowOverride None`; server block on nginx/Caddy.
+- [ ] Verified after deploy: a test file at a blocked path returns 403.
 - [ ] PHP execution denied in `wp-content/uploads`.
 - [ ] `xmlrpc.php` denied/limited if unused.
 - [ ] `wp-admin` IP-restricted where feasible.

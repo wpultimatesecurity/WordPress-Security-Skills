@@ -39,12 +39,17 @@ configured to fail safely.
 4. **Block PHP execution where only data should live.** An attacker who slips a PHP file
    into `wp-content/uploads` gets RCE unless the server refuses to execute it there.
 5. **Protect sensitive files.** `wp-config.php`, `.htaccess`, `readme.html`, `debug.log`,
-   and dotfiles should not be web-readable.
-6. **Least privilege on the filesystem.** Files `644`, directories `755`, `wp-config.php`
+   and dotfiles should not be web-readable — nor should logs, CSV exports, SQL dumps, and
+   backup archives that plugins and admins leave under `wp-content` with guessable names.
+   Block them by file type, not by one file name.
+6. **Rules only count where the server reads them.** `.htaccess` is ignored under
+   `AllowOverride None` and by nginx and Caddy. Put rules in the config the production
+   server actually loads, then verify with a request that the blocked file returns 403.
+7. **Least privilege on the filesystem.** Files `644`, directories `755`, `wp-config.php`
    `640`/`600`; web server should not own files it doesn't need to write.
-7. **Unique, strong security keys/salts.** They invalidate stolen cookies; regenerate if
+8. **Unique, strong security keys/salts.** They invalidate stolen cookies; regenerate if
    leaked.
-8. **Reduce attack surface.** Disable XML-RPC if unused, block user enumeration, keep core/
+9. **Reduce attack surface.** Disable XML-RPC if unused, block user enumeration, keep core/
    plugins/themes updated, remove unused plugins.
 
 ## Step-by-step implementation
@@ -53,8 +58,10 @@ configured to fail safely.
    debug display; optionally `WP_AUTO_UPDATE_CORE`, `DISALLOW_FILE_MODS` for locked builds.
 2. Place `wp-config.php` permissions at `640`/`600`; ensure it is above or protected from
    the web root.
-3. Add server rules to deny PHP in `uploads`, protect sensitive files, and (optionally)
-   restrict `wp-admin`/`xmlrpc.php`.
+3. Add server rules to deny PHP in `uploads`, protect sensitive and data files (logs,
+   exports, dumps, backups), turn off directory listings, and (optionally) restrict
+   `wp-admin`/`xmlrpc.php`. Confirm which server and config file serve production and put
+   the rules there; then request a test file at a blocked path and expect 403.
 4. Set file/dir permissions to least privilege.
 5. Keep everything updated; remove what you don't use.
 6. Add abuse controls for public surfaces: comment moderation on, pingbacks off if
@@ -189,6 +196,33 @@ actually need machine access.
 add_filter( 'wp_is_application_passwords_available', '__return_false' );
 ```
 
+### Mistake 9 — Blocking only `debug.log`, in a file the server never reads
+
+```apache
+# ❌ Insecure: one file name, in .htaccess. Dated plugin logs, CSV exports, .sql dumps,
+# and backup .zip files in wp-content stay downloadable; and if the vhost has
+# "AllowOverride None" (or the site runs on nginx/Caddy) even this rule does nothing.
+<Files debug.log>
+    Require all denied
+</Files>
+```
+
+```apache
+# ✅ Secure: block data files by type, no directory listings, in the config the
+# production server actually loads (vhost <Directory> when .htaccess is not read).
+<Directory "/var/www/html">
+    Options -Indexes
+    <FilesMatch "\.(?i:log|csv|tsv|xlsx?|ods|sql|sqlite|db|bak|old|orig|swp|dump|zip|tar|gz|tgz|7z|rar|wpress|env|ini|pem|key)$">
+        Require all denied
+    </FilesMatch>
+</Directory>
+# Then verify: curl -s -o /dev/null -w '%{http_code}' https://example.com/wp-content/uploads/test.sql  → 403
+```
+
+Plugin-generated deny files (an `.htaccess` dropped into a log folder) protect nothing on
+servers that ignore `.htaccess`. Trim the extension list if the site deliberately serves
+one of these types to visitors, and serve such files through a permission-checked handler.
+
 Related: see the `secrets-credentials-management` skill for storing and handling API
 keys and tokens safely. See the `security-headers-csp` skill for application-level
 security headers (HSTS belongs in this skill's server config; the rest is code-level), and
@@ -199,8 +233,9 @@ from rotting.
 
 Hardened `wp-config.php` constants are in
 [`references/wp-config-hardening.php`](references/wp-config-hardening.php); Apache and
-nginx rules (deny PHP in uploads, protect `wp-config.php`/`.htaccess`/`debug.log`, limit
-`xmlrpc.php`) are in [`references/htaccess-hardening.conf`](references/htaccess-hardening.conf);
+nginx rules (deny PHP in uploads, protect `wp-config.php`/`.htaccess`/`debug.log`, block
+log/export/backup file types, disable directory listings, limit `xmlrpc.php`, and verify
+after deploy) are in [`references/htaccess-hardening.conf`](references/htaccess-hardening.conf);
 the consolidated pre-launch sweep is [`references/go-live-checklist.md`](references/go-live-checklist.md).
 
 ## Checklist
@@ -211,6 +246,10 @@ the consolidated pre-launch sweep is [`references/go-live-checklist.md`](referen
 - [ ] `WP_DEBUG`/`WP_DEBUG_DISPLAY` off in production; logs not web-readable.
 - [ ] PHP execution denied in `wp-content/uploads`.
 - [ ] `wp-config.php`, `.htaccess`, `debug.log`, dotfiles not web-accessible.
+- [ ] Log, export, SQL dump, and backup file types blocked anywhere under the web root.
+- [ ] Directory listings off.
+- [ ] Rules live in the config the production server reads (not `.htaccess` under
+      `AllowOverride None`, nginx, or Caddy) and a request to a blocked test file returns 403.
 - [ ] Permissions least-privilege: dirs `755`, files `644`, `wp-config.php` `640`/`600`.
 - [ ] XML-RPC disabled/limited if unused; user enumeration limited.
 - [ ] Core, plugins, themes kept updated; unused extensions removed.

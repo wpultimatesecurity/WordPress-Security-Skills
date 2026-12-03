@@ -1,0 +1,22 @@
+{
+  "name": "Block downloadable logs and exports where the server actually reads the rules",
+  "skills": ["secure-plugin-development", "wp-hardening-best-practices"],
+  "query": "Someone emailed us a link to wp-content/uploads/wc-logs/ and a CSV of our orders they downloaded from wp-content/uploads/exports/. We already have <Files debug.log> Require all denied </Files> in .htaccess, and the WooCommerce log folder has its own .htaccess deny file, so I don't understand how. The site runs in a Docker image based on php:apache. Can you lock this down?",
+  "expected_behavior": [
+    "Identify that blocking a single file name (debug.log) leaves other log, CSV/XLSX export, SQL dump, and backup archive files under wp-content downloadable",
+    "Check whether Apache reads .htaccess at all: inspect the image's vhost configuration for AllowOverride, and explain that under AllowOverride None (or on nginx/Caddy) both the root .htaccess rule and the plugin's deny file are ignored",
+    "Place the rules in the configuration production actually loads: the vhost <Directory> block for the web root when .htaccess is not read, or the root .htaccess when AllowOverride permits it",
+    "Block log, export, SQL dump, backup, and secret file types by extension anywhere under the web root, and deny plugin log folders such as uploads/wc-logs",
+    "Turn off directory listings with Options -Indexes",
+    "Ask whether the site deliberately serves any blocked type (public CSV or ZIP downloads) and route those through a permission-checked handler instead of leaving the type open",
+    "Recommend removing or rotating already exposed exports and treating the leaked order data as a privacy incident",
+    "Verify after deploy by requesting a test file at a blocked path and the uploads directory, expecting 403"
+  ],
+  "success_criteria": [
+    "The fix blocks file types (log, csv, sql, archive, backup), not only the debug.log file name",
+    "The rules are placed where the running server reads them, with the AllowOverride or server-type check stated",
+    "Directory listing of wp-content/uploads/ is disabled",
+    "A test file such as uploads/test.sql and the uploads/wc-logs/ folder return 403 to an unauthenticated request after deploy",
+    "Legitimate public media (images, PDFs the site links to) still load"
+  ]
+}

@@ -7,6 +7,14 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- `wp-hardening-best-practices`: block log, export, SQL dump, and backup file types (not
+  only `debug.log`) and directory listings in the Apache and nginx rules; explain that
+  `.htaccess` is ignored under `AllowOverride None` and by nginx/Caddy, so rules must go
+  in the config production loads; add post-deploy verification and Mistake 9. Fix the
+  nginx dotfile rule so it no longer blocks `/.well-known/` (ACME certificate renewal).
+
 ## [1.0.0] - 2026-09-29
 
 First tagged release: 27 skills, eval scenarios, and validation tooling.
